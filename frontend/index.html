@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IoT Stochastic Game - Dynamic Nash Visualizer</title>
+    <!-- 引入高级字体 Outfit 和 Inter 和用于日志的 Fira Code -->
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@300;400;600&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <div id="app">
+      <div class="bg-pulse"></div>
+      
+      <!-- HEADER -->
+      <header class="glass-panel header">
+        <h1>四人随机博弈模型求解与验证展示</h1>
+        <p>动态博弈状态转移法则 • 万次值迭代进程仿真 • 混合策略分布验证</p>
+      </header>
+
+      <!-- MAIN LAYOUT -->
+      <main class="layout">
+        
+        <!-- LEFT: Control Panel & Settings -->
+        <aside class="glass-panel control-panel">
+          <h2>博弈控制 ⚙️</h2>
+          
+          <div class="control-group">
+            <label>业务规则：拥堵等待惩罚</label>
+            <div class="checkbox-wrapper">
+              <input type="checkbox" id="penalty-toggle" checked />
+              <label for="penalty-toggle">启用 (Enable Penalty)</label>
+            </div>
+            <small>开启将打破对称性，改变均衡位置所在</small>
+          </div>
+
+          <button id="recalc-btn" class="glow-button">执行值迭代推演 (重新求解)</button>
+          <button id="open-math-btn" class="glow-button" style="background: rgba(56, 189, 248, 0.1); border: 1px solid var(--accent-blue); padding: 8px;">📖 查看核心算法数学公式逻辑</button>
+
+          <!-- Terminal Trace Box -->
+          <div class="terminal-container">
+            <div class="terminal-header">
+              <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+              <span class="term-title">值迭代收敛记录 (Value Iteration)</span>
+            </div>
+            <div class="terminal-body" id="it-log-box">
+              <div class="log-line">Waiting for calculation...</div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- CENTER: Arena & Simulation Engine -->
+        <section class="glass-panel arena flex-col">
+          <!-- Live Transition Engine Monitor -->
+          <div class="engine-monitor" id="engine-monitor">
+            <strong>[环境物理判定法则]</strong> 沙盒目前并未进行运作
+          </div>
+
+          <!-- Sandbox Visualizer -->
+          <div class="arena-stage" id="arena-stage">
+            <div class="base-station" id="base-station">
+              <div class="antenna"></div>
+              <span>通信基站</span>
+            </div>
+            
+            <div class="node" style="top: 15%; left: 15%;" id="node-0">
+              <div class="node-ring"></div>
+              <span>IoT 设备 1</span>
+            </div>
+            <div class="node" style="top: 15%; right: 15%;" id="node-1">
+              <div class="node-ring"></div>
+              <span>IoT 设备 2</span>
+            </div>
+            <div class="node" style="bottom: 15%; left: 15%;" id="node-2">
+              <div class="node-ring"></div>
+              <span>IoT 设备 3</span>
+            </div>
+            <div class="node" style="bottom: 15%; right: 15%;" id="node-3">
+              <div class="node-ring"></div>
+              <span>IoT 设备 4</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT: Dashboard -->
+        <aside class="glass-panel dashboard">
+          <h2>动态数值看板 📊</h2>
+          <div class="dash-card">
+            <h3>空闲状态（State 0: Idle）</h3>
+            <div class="metric">
+              <span class="label">混合策略发单率 P(Tx)</span>
+              <span class="value accent-green" id="dash-idle-p">-</span>
+            </div>
+            <div class="metric">
+              <span class="label">状态总价值期望 V(0)</span>
+              <span class="value" id="dash-idle-v">-</span>
+            </div>
+          </div>
+
+          <div class="dash-card">
+            <h3>拥堵状态（State 1: Congested）</h3>
+            <div class="metric">
+              <span class="label">混合策略发单率 P(Tx)</span>
+              <span class="value accent-red" id="dash-cong-p">-</span>
+            </div>
+            <div class="metric">
+              <span class="label">状态总价值期望 V(1)</span>
+              <span class="value" id="dash-cong-v">-</span>
+            </div>
+          </div>
+          
+          <div class="rules-card">
+            <h3>底核信道查表物理法则</h3>
+            <small>k: 当轮冲突发射总设备数</small>
+            <ul class="rule-list" id="rule-ul">
+              <li>正在同步环境规则库...</li>
+            </ul>
+          </div>
+
+          <div class="system-status">
+            API 通信节点: <span id="conn-status" class="status-offline">Offline</span>
+          </div>
+        </aside>
+
+      </main>
+    </div>
+
+    <!-- MATH LOGIC MODAL -->
+    <div id="math-modal" class="modal-overlay hidden">
+      <button id="close-math-btn" class="close-btn">&times; 关闭原理解析</button>
+      <div class="modal-container glass-panel">
+        <h2 style="font-size: 1.4rem; border-bottom: 2px solid var(--panel-border); padding-bottom: 10px;">📝 IoT 系统核心计算推演算法分解 (Algorithm Whiteboard)</h2>
+        <div class="modal-content">
+          <section>
+            <h3>1. 阶段目标：打破死锁，达成“混合纳什均衡”</h3>
+            <p>在完全自私不沟通的设定中，要想系统停稳不再震荡，必须找到一个极其精巧的概率 <code>P_tx</code>，让当前设备无论发还是等，未来的收益期望一模一样：</p>
+            <pre>Q( 当前环境, 'Transmit发送动作' )  —  Q( 当前环境, 'Wait等待动作' )  =  0</pre>
+            <p>这叫纳什均衡。一旦等式完美成立，设备就不会单方面想要去改变它的既定发送概率策略。</p>
+          </section>
+          
+          <section>
+            <h3>2. 第一维评判：二项分布盲猜与物理即刻利益考量</h3>
+            <p>自己发出去会不会撞车，全看其余 3 个哥们有几个人碰巧也发了（大家概率均等均为 <code>P_tx</code>）。利用概率论中的 <code>binom(N-1, P_tx)</code> 在后台穷举：</p>
+            <ul style="margin-left: 20px; font-size: 0.9rem; color: #a4b8c2;">
+              <li><strong>若只有我 1 人发 (k=1)：</strong> 吃掉成功奖励(+10)，成本发包(-1)，纯赚 <strong>9 分</strong>。</li>
+              <li><strong>若严重撞车 (k>1)：</strong> 承担撞树惩罚(-5)，成本发包(-1)，倒赔 <strong>-6 分</strong>。</li>
+              <li><strong>如果选择且必须等待：</strong> 系统健康（空闲档）不用扣分；系统灾难（拥堵档）因为积压过长，被严格扣减延迟惩罚：<strong>-1 分！</strong>这就是一切连锁风暴的源头。</li>
+            </ul>
+          </section>
+
+          <section>
+            <h3>3. 第二维评判：着眼未来的马尔可夫决策 (<strong style="color:var(--accent-red)">折扣因子 &gamma; 介入</strong>)</h3>
+            <p>光看眼前的苟且不行。机器会在每次计算收益时，向后看一步：我把当前导致撞车的总发包数 <code>k</code> 送入物理概率表，算出下一轮变成【拥堵】环境的概率。且由于遥远的未来容易超期过期，系统把次时代的价值预估强行打了个“时间损耗九折”：</p>
+            <pre>最终真实决策动作值 Q(a) = 当前即时收益 Reward  +  ( 0.9 * 查表预判出次日变成下个状态的概率 * V_next总价值 )</pre>
+            <p>由于这 <code>0.9</code> 的加入，如果没有上面提到的“等待惩罚倒扣 1 分”，那么全屏幕 <code>0 + 0.9 * 0</code> 的价值推演唯一最优解就是 <code>0</code>；有了惩罚之后，那恐怖的负价值才一回合一回合像涟漪一样传导散开。</p>
+          </section>
+
+          <section>
+            <h3>4. 收尾大圆满：「值迭代」暴脾气牛顿硬算收敛法</h3>
+            <p>未来的 V 没算出，怎么评判当下的 Q？<br/>算法直接先瞎猜全局未来价值为 0，反向用寻根器求出一代概率 <code>P_tx</code>。拿到概率，再正向跑出下一代的新估值记录下来作为 <code>V_next</code>。再次带入重新计算整个宇宙！</p>
+            <p>左侧那个绿油油弹出的滚动代码框就是证据。当狂飙近一百多轮硬算后，当这轮的评估价值对比上一轮差异 (<code>Delta</code>) 终于小到绝对阈值 <strong>1 乘以 10的负6次方</strong> 都不变时说明大局已定。最顶级的博弈策略在此刻于屏幕中诞生定格！</p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
