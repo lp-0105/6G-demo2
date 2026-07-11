@@ -1,0 +1,161 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{authblk}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{bm}
+\usepackage{cite}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{caption}
+% hyperref must be loaded last
+\usepackage{hyperref}
+% Optimize link styles, hide red boxes
+\hypersetup{hidelinks,colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+% Page layout (strictly controlled within 4 pages, balancing aesthetics and compactness)
+\geometry{left=2cm,right=2cm,top=2.5cm,bottom=2.5cm,headsep=0.5cm,footskip=0.8cm}
+
+% Global mathematical operator definitions
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\Binomial}{Binomial}
+
+% Paper title and personal information (standard academic format)
+\title{\textbf{Non-Cooperative Stochastic Game for IoT Wireless Channel Access Based on Value Iteration with Visualization Implementation}}
+\author[1]{Lyu Pu}
+\affil[1]{College of Education Experiment, Northwestern Polytechnical University, Xi'an, Shaanxi 710072, China}
+\affil[1]{Student ID: 2023300013}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+With the explosive growth of Internet of Things (IoT) devices, contention for limited wireless channel resources has become a core bottleneck restricting the access efficiency of massive devices. This paper models the multi-node wireless channel contention scenario as a non-cooperative stochastic game with two states: idle and congested. To address the lack of decentralized coordination among devices, an innovative waiting penalty mechanism for congested states is proposed. Based on the Bellman equation and value iteration algorithm, the symmetric mixed-strategy Nash equilibrium of the system is derived. Quantitative experimental results show that the algorithm converges to an accuracy of $10^{-6}$ in only 117 iterations, and the proposed waiting penalty mechanism effectively breaks the symmetry of node strategies, enabling channel-aware adaptive access. In addition, a supporting dynamic visualization system based on FastAPI and Vite is developed, which can display the algorithm convergence process and Markov state transition in real time. The complete source code is available at \url{https://github.com/lp-0105/6G-demo2}.
+\end{abstract}
+
+\begin{keywords}
+Internet of Things; non-cooperative stochastic game; Nash equilibrium; value iteration; wireless channel access; dynamic visualization
+\end{keywords}
+
+\section{INTRODUCTION}
+In industrial IoT and smart home scenarios, massive sensors typically adopt ALOHA-like schemes without prior coordination for preemptive data transmission\cite{abramson1970aloha}. If all nodes adopt selfish and greedy transmission strategies, severe signal collisions will occur, leading to a precipitous drop in the effective system throughput and even congestion deadlock.
+
+Existing solutions still have notable limitations: the classic Pure ALOHA and Slotted ALOHA protocols use static access strategies and cannot adapt to dynamically changing channel congestion environments\cite{roberts1975aloha}; Q-learning-based multi-agent schemes suffer from the curse of dimensionality and are difficult to deploy on resource-constrained IoT terminals\cite{sutton2018reinforcement}; centralized scheduling schemes have high signaling overhead and single-point failure risks\cite{shi2020game}.
+
+Therefore, designing a fully decentralized, low-complexity channel access strategy based on node self-restraint has important theoretical and engineering value. The core contributions of this paper are summarized as follows:
+\begin{enumerate}
+    \item A two-state Markov model matching the physical characteristics of wireless channels is constructed, and a waiting penalty mechanism for congested states is designed to break the strategy symmetry;
+    \item A low-complexity value iteration algorithm is proposed to solve the symmetric mixed-strategy Nash equilibrium, realizing decentralized adaptive channel access;
+    \item A full-process dynamic visualization system is developed, and the complete implementation code is open-sourced.
+\end{enumerate}
+
+\section{SYSTEM MODEL AND GAME FORMULATION}
+This paper considers a single shared channel scenario with $N=4$ homogeneous IoT nodes, and defines the channel state space as $\mathcal{S} = \{0, 1\}$, where state 0 represents the idle state and state 1 represents the congested state. The evolution of the channel state follows the Markov property, where the next state $s'$ depends only on the current state $s$ and the total number of concurrent transmitting nodes $k$ in the current time slot. The probability of remaining in/returning to the idle state $P(s'=0|s,k)$ is defined as follows:
+\begin{itemize}
+    \item For the current idle state $s=0$: $P(s'=0|s=0,k) = [1.0, 0.9, 0.4, 0.1, 0.05]$ for $k \in \{0,1,2,3,4\}$;
+    \item For the current congested state $s=1$: $P(s'=0|s=1,k) = [0.9, 0.6, 0.2, 0.1, 0.05]$ for $k \in \{0,1,2,3,4\}$.
+\end{itemize}
+Accordingly, the probability of transitioning to/remaining in the congested state is $P(s'=1|s,k) = 1 - P(s'=0|s,k)$.
+
+Each node has an action space $\mathcal{A} = \{T, W\}$, where $T$ denotes transmit and $W$ denotes wait. The reward function is designed as follows:
+\begin{itemize}
+    \item \textbf{Action $T$}: Incurs a fixed RF transmission overhead $C_{tx} = -1$. If the node exclusively occupies the channel ($k=1$), the total reward is $+9$; if a collision occurs ($k>1$), the total reward is $-6$.
+    \item \textbf{Action $W$}: No RF transmission overhead. A timeout waiting penalty of $-1$ is imposed only in the congested state ($s=1$), which is designed to break the strategy symmetry and avoid system deadlock.
+\end{itemize}
+
+Nodes make decisions through a symmetric mixed strategy: in state $s$, a node chooses to transmit with probability $p_s$, and waits with probability $1-p_s$. For any node, the number of concurrent transmissions from the remaining $N-1$ competing nodes follows a binomial distribution:
+\begin{equation}
+    \mathbb{P}(K_{others}=k) = \binom{N-1}{k} p_s^k (1-p_s)^{N-1-k}, \quad k=0,1,...,N-1
+\end{equation}
+
+\section{VALUE ITERATION SOLUTION BASED ON BELLMAN EQUATION}
+Since all nodes are homogeneous, the non-cooperative game admits a symmetric mixed-strategy Nash equilibrium\cite{nash1950equilibrium}. At the equilibrium point $p_s^*$, a node is indifferent between transmitting and waiting, which satisfies the indifference condition:
+\begin{equation}
+    Q(s, T; p_s^*) = Q(s, W; p_s^*)
+\end{equation}
+where $Q(s,a)$ is the state-action value function, representing the long-term cumulative expected reward of a node executing action $a$ in state $s$.
+
+A discount factor $\gamma = 0.9$ is introduced to balance the immediate reward and long-term benefit. Combined with the Bellman optimality equation\cite{bellman1957dynamic}, the state-action value function is defined as:
+\begin{equation}
+    Q(s, a) = \mathbb{E}[R(s, a)] + \gamma \sum_{s' \in \mathcal{S}} P(s' | s, k) V(s')
+\end{equation}
+where $V(s')$ is the state value function of the next state $s'$, representing the optimal long-term expected reward of the node in state $s'$.
+
+In this paper, the value iteration algorithm is adopted to solve the fixed-point problem, and the robust Brent's method is used to find the root of the equilibrium probability. The complete algorithm flow is shown in Algorithm \ref{alg:ValueIteration}.
+
+\begin{algorithm}[H]
+\caption{Value Iteration Algorithm for Nash Equilibrium Solving}
+\label{alg:ValueIteration}
+\begin{algorithmic}[1]
+\STATE \textbf{Initialize:} State value $V(0) \gets 0$, $V(1) \gets 0$; convergence threshold $\epsilon \gets 10^{-6}$; discount factor $\gamma \gets 0.9$
+\REPEAT
+    \STATE Maximum residual $\Delta \gets 0$
+    \FOR{each channel state $s \in \{0, 1\}$}
+        \STATE Define the objective function: $f(p_s) = Q(s, T; p_s) - Q(s, W; p_s)$
+        \STATE Solve the root of $f(p_s)=0$ using Brent's method to obtain the equilibrium probability $p_s^*$
+        \STATE Update the state value: $V_{next}(s) \gets Q(s, W; p_s^*)$
+        \STATE Update the maximum residual: $\Delta \gets \max(\Delta, |V_{next}(s) - V(s)|)$
+    \ENDFOR
+    \STATE Update the state values: $V(0) \gets V_{next}(0)$, $V(1) \gets V_{next}(1)$
+\UNTIL{$\Delta < \epsilon$}
+\STATE \textbf{Output:} Equilibrium probabilities $p_0^*, p_1^*$, converged state values $V(0), V(1)$
+\end{algorithmic}
+\end{algorithm}
+
+\section{EXPERIMENTAL RESULTS AND ANALYSIS}
+The algorithm is implemented in Python 3.14, with core dependencies on NumPy and SciPy. To verify the effectiveness of the proposed waiting penalty mechanism, two groups of ablation experiments are conducted. All results are verified by Q-value analysis at the convergence point, ensuring that the equilibrium solution strictly satisfies the indifference condition.
+
+The core experimental results are shown in Table \ref{tab:results}, and the detailed analysis is as follows:
+\begin{itemize}
+    \item In the no-penalty control group, the equilibrium transmission probabilities in the idle and congested states are exactly the same ($p_0^*=p_1^*=0.2632$). The strategy is completely decoupled from the channel state, which makes the system highly prone to deadlock;
+    \item In the penalty-optimized group, nodes can dynamically adjust their strategies according to the channel state: the equilibrium transmission probability is 0.2496 in the idle state and increases to 0.2910 in the congested state. The strategy symmetry is successfully broken, and system deadlock is fundamentally avoided;
+    \item The algorithm converges to the precision of $10^{-6}$ in only 117 iterations, with a final residual of $9.03 \times 10^{-7}$. This validates the fast convergence and stability of the algorithm, which is suitable for lightweight IoT terminals with limited computing resources.
+\end{itemize}
+
+\begin{table}[htbp]
+    \centering
+    \caption{Core Results of Ablation Experiments}
+    \label{tab:results}
+    \begin{tabular}{@{}lcccc@{}}
+        \toprule
+        Experiment Group & Idle State Eq. Prob. $p_0^*$ & Congested State Eq. Prob. $p_1^*$ & Iterations to Converge & Final Residual \\
+        \midrule
+        No-Penalty Control & 0.2632 & 0.2632 & 1 & $0.00 \times 10^{0}$ \\
+        Penalty-Optimized & 0.2496 & 0.2910 & 117 & $9.03 \times 10^{-7}$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+In addition, a dynamic visualization system is developed based on FastAPI (backend) and Vite (frontend), which implements three core functions: real-time tracking of the iteration convergence process, dynamic simulation of Markov state transitions, and visual presentation of the game equilibrium process. The system provides an intuitive demonstration tool for theoretical verification. The complete frontend project, backend code, and experimental scripts are open-sourced at \url{https://github.com/lp-0105/6G-demo2}.
+
+\section{CONCLUSION}
+To address the multi-node channel contention problem in IoT scenarios, this paper constructs a two-state non-cooperative stochastic game model, designs a waiting penalty mechanism for congested states, and solves the decentralized Nash equilibrium strategy using the value iteration algorithm. Experimental results show that the proposed strategy enables channel-aware adaptive access and effectively avoids system deadlock. The algorithm has fast convergence speed and low computational complexity, which is suitable for resource-constrained IoT terminals. Future work will extend the model to asymmetric heterogeneous nodes and multi-channel contention scenarios to further improve the engineering applicability of the model.
+
+% References in standard IEEE format
+\begin{thebibliography}{99}
+\bibitem{abramson1970aloha}
+N. Abramson, ``The ALOHA system: Another alternative for computer communications,'' in \textit{Proc. Fall Joint Computer Conference}, 1970, pp. 281–285.
+
+\bibitem{roberts1975aloha}
+L. G. Roberts, ``ALOHA packet system with and without slots and capture,'' \textit{ACM SIGCOMM Computer Communication Review}, vol. 5, no. 2, pp. 28–42, 1975.
+
+\bibitem{sutton2018reinforcement}
+R. S. Sutton and A. G. Barto, \textit{Reinforcement Learning: An Introduction}, 2nd ed. MIT Press, 2018.
+
+\bibitem{shi2020game}
+Y. Shi, Y. T. Hou, and H. D. Sherali, ``Game theory for wireless communications and networking: A tutorial,'' \textit{IEEE Internet of Things Journal}, vol. 7, no. 1, pp. 53–69, 2020.
+
+\bibitem{nash1950equilibrium}
+J. F. Nash, ``Equilibrium points in n-person games,'' \textit{Proceedings of the National Academy of Sciences of the United States of America}, vol. 36, no. 1, pp. 48–49, 1950.
+
+\bibitem{bellman1957dynamic}
+R. Bellman, \textit{Dynamic Programming}. Princeton University Press, 1957.
+
+\end{thebibliography}
+
+\end{document}

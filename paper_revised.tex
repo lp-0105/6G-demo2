@@ -1,0 +1,153 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{bm}
+\usepackage{cite}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{hyperref}
+
+\hypersetup{hidelinks,colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+\geometry{left=2cm,right=2cm,top=2.5cm,bottom=2.5cm,headsep=0.5cm,footskip=0.8cm}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\Binomial}{Binomial}
+
+\title{\textbf{Non-Cooperative Stochastic Game for IoT Wireless Channel Access Based on Value Iteration with Visualization Implementation}}
+\author{Lyu Pu\\
+College of Education Experiment, Northwestern Polytechnical University\\
+Xi'an, Shaanxi 710072, China\\
+Student ID: 2023300013}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Massive Internet of Things (IoT) access creates contention on shared wireless channels when many devices transmit without centralized coordination. This paper builds a small two-state non-cooperative stochastic game for channel access, where the channel is modeled as idle or congested and homogeneous nodes choose between transmitting and waiting. A waiting penalty in the congested state is introduced as a course-experiment reward design rather than a general protocol guarantee. The symmetric mixed strategy is solved by value iteration and a one-dimensional root search based on the Bellman equation. Under the adopted simulation settings, the penalty model converges within 117 iterations at a threshold of $10^{-6}$, with equilibrium probabilities $p_0^*=0.2496$ and $p_1^*=0.2910$. The result shows state-dependent behavior in this small model, while further throughput, collision-rate, delay, and state-occupancy metrics would be needed before making claims about real IoT networks. A FastAPI and Vite visualization system is also implemented. The source code is available at \url{https://github.com/lp-0105/6G-demo2}.
+\end{abstract}
+
+\noindent\textbf{Keywords:}
+Internet of Things; non-cooperative stochastic game; Nash equilibrium; value iteration; wireless channel access; visualization
+
+\section{INTRODUCTION}
+In industrial IoT and smart-home scenarios, many low-cost nodes may contend for a shared wireless channel without explicit coordination. ALOHA-style random access is structurally simple and historically important for packet radio networks\cite{abramson1970aloha}, and slotted ALOHA variants reduce the collision window by slotting transmissions\cite{roberts1975aloha}. However, these classical schemes are not designed here as state-feedback policies that adjust the access probability according to the current congestion state.
+
+Game-theoretic methods have been widely used to model wireless resource allocation, channel competition, and spectrum sharing. Mean-field games are especially useful when the number of participating nodes is large, because the aggregate population effect can replace explicit tracking of every user; this idea appears in learning-aided NOMA-MEC resource allocation for ultra-dense networks\cite{li2021noma_mec_mfg}. Cooperative game methods can improve spectrum sharing by encouraging or rewarding collaboration among users, as shown in underlay cognitive radio networks with NOMA schemes\cite{liang2018cooperative}. By contrast, this paper studies a non-cooperative setting in which each homogeneous node acts selfishly under a shared stochastic model. Deep reinforcement learning and evolutionary-game methods have also been applied to dynamic spectrum access\cite{yang2018dynamic}, and reinforcement learning provides a general framework for learning from interaction\cite{sutton2018reinforcement}; such methods may require training data, online interaction, or higher implementation cost than desired for a compact classroom experiment. Therefore, this work focuses on a two-state stochastic game solved by value iteration, with the goal of building a small, interpretable, and visualizable model rather than proving a universal IoT access protocol.
+
+The main contributions are:
+\begin{enumerate}
+    \item A two-state Markov channel-access model is constructed for a four-node course experiment. The transition probabilities are manually specified simulation parameters, not measured physical-channel laws.
+    \item A congested-state waiting penalty is added as a reward-design choice to study how the equilibrium strategy changes across states.
+    \item A value-iteration solver and a web visualization system are implemented to display convergence and Markov state transitions.
+\end{enumerate}
+
+\section{SYSTEM MODEL AND GAME FORMULATION}
+This paper considers a single shared channel with $N=4$ homogeneous IoT nodes. The channel state space is $\mathcal{S}=\{0,1\}$, where state 0 denotes idle and state 1 denotes congested. The next state $s'$ depends only on the current state $s$ and on the total number of transmitting nodes $k$ in the current slot. In this experiment, the probability of being idle in the next slot is manually set as
+\begin{itemize}
+    \item $P(s'=0\mid s=0,k)=[1.0,0.9,0.4,0.1,0.05]$ for $k\in\{0,1,2,3,4\}$;
+    \item $P(s'=0\mid s=1,k)=[0.9,0.6,0.2,0.1,0.05]$ for $k\in\{0,1,2,3,4\}$.
+\end{itemize}
+Thus $P(s'=1\mid s,k)=1-P(s'=0\mid s,k)$. These values are chosen to create a simple numerical example in which more simultaneous transmissions make congestion more likely.
+
+Each node chooses an action from $\mathcal{A}=\{T,W\}$, where $T$ denotes transmit and $W$ denotes wait. The reward function is also an experimental design:
+\begin{itemize}
+    \item \textbf{Transmit $T$:} a fixed transmission cost $C_{tx}=-1$ is applied. If exactly one node transmits ($k=1$), the total reward is $+9$; if a collision occurs ($k>1$), the total reward is $-6$.
+    \item \textbf{Wait $W$:} no RF transmission cost is applied. In the penalty model only, waiting in the congested state receives a reward of $-1$.
+\end{itemize}
+The waiting penalty should be interpreted as a modeling device for this experiment. It changes incentives in state 1, but it does not by itself prove that persistent congestion is removed in real networks.
+
+Nodes use a symmetric mixed strategy: in state $s$, each node transmits with probability $p_s$ and waits with probability $1-p_s$. For one tagged node, the number of transmissions from the other $N-1$ nodes follows
+\begin{equation}
+    \mathbb{P}(K_{\mathrm{others}}=k)=\binom{N-1}{k}p_s^k(1-p_s)^{N-1-k},\quad k=0,1,\ldots,N-1.
+\end{equation}
+
+\section{VALUE ITERATION SOLUTION}
+For a finite non-cooperative game, a Nash equilibrium characterizes a strategy profile in which no player can improve its payoff by unilateral deviation\cite{nash1950equilibrium}. Under the homogeneous symmetric formulation used here, the mixed equilibrium probability in state $s$ is found from the indifference condition
+\begin{equation}
+    Q(s,T;p_s^*)=Q(s,W;p_s^*),
+\end{equation}
+where $Q(s,a)$ is the state-action value of taking action $a$ in state $s$. With discount factor $\gamma=0.9$, the Bellman recursion follows the dynamic-programming principle\cite{bellman1957dynamic}:
+\begin{equation}
+    Q(s,a)=\mathbb{E}[R(s,a)]+\gamma\sum_{s'\in\mathcal{S}}P(s'\mid s,k)V(s').
+\end{equation}
+
+The solver repeatedly finds the root of $Q(s,T;p_s)-Q(s,W;p_s)=0$ for each state using Brent's method, then updates the state values. The convergence threshold is $\epsilon=10^{-6}$.
+
+\begin{algorithm}[t]
+\caption{Value Iteration for the Symmetric Mixed Strategy}
+\label{alg:ValueIteration}
+\begin{algorithmic}[1]
+\STATE Initialize $V(0)\gets0$, $V(1)\gets0$, $\epsilon\gets10^{-6}$, $\gamma\gets0.9$
+\REPEAT
+    \STATE $\Delta\gets0$
+    \FOR{each state $s\in\{0,1\}$}
+        \STATE Find $p_s^*$ such that $Q(s,T;p_s^*)-Q(s,W;p_s^*)=0$
+        \STATE $V_{\mathrm{next}}(s)\gets Q(s,W;p_s^*)$
+        \STATE $\Delta\gets\max(\Delta,|V_{\mathrm{next}}(s)-V(s)|)$
+    \ENDFOR
+    \STATE $V\gets V_{\mathrm{next}}$
+\UNTIL{$\Delta<\epsilon$}
+\STATE Output $p_0^*$, $p_1^*$, $V(0)$, and $V(1)$
+\end{algorithmic}
+\end{algorithm}
+
+\section{EXPERIMENTAL RESULTS AND ANALYSIS}
+The algorithm is implemented in Python 3.14 with NumPy and SciPy. The implementation is used without changing the algorithm to match the paper text. Table~\ref{tab:results} reports the actual output of \texttt{solver.py}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Value-Iteration Results}
+    \label{tab:results}
+    \begin{tabularx}{\textwidth}{@{}lcccc@{}}
+        \toprule
+        Group & $p_0^*$ & $p_1^*$ & Iterations & Final residual \\
+        \midrule
+        No-penalty control & 0.2632 & 0.2632 & 1 & $0.00\times10^{0}$ \\
+        Waiting-penalty model & 0.2496 & 0.2910 & 117 & $9.03\times10^{-7}$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+In the no-penalty control group, both states have the same equilibrium probability, $p_0^*=p_1^*=0.2632$, so the strategy is not state-dependent in this model. In the waiting-penalty group, the probabilities become $p_0^*=0.2496$ and $p_1^*=0.2910$. The higher congested-state probability does not justify a claim that congestion is fundamentally avoided. A more careful interpretation is that the penalty changes the incentives in the two states and makes the equilibrium state-dependent. Whether this reduces long-term congestion would require additional metrics such as throughput, collision rate, average delay, and the stationary fraction of time spent in each state.
+
+At convergence, the Q-value checks are numerically consistent with the indifference condition. For the no-penalty group, the gaps $Q(s,T)-Q(s,W)$ are about $-6.70\times10^{-14}$ in both states. For the waiting-penalty group, the gaps are about $-1.13\times10^{-12}$ for state 0 and $-9.25\times10^{-13}$ for state 1. These values demonstrate numerical convergence in the current small-scale experiment; they do not prove suitability for all real IoT wireless networks.
+
+The visualization system uses FastAPI on the backend and Vite on the frontend. It displays the iteration history, state values, equilibrium transmission probabilities, and simulated Markov transitions. The visualization is intended as a teaching and inspection tool for this model rather than an experimental validation platform for real deployments.
+
+\section{CONCLUSION}
+This paper models a four-node shared-channel access problem as a two-state non-cooperative stochastic game and solves the symmetric mixed strategy by value iteration. The transition probabilities, rewards, and waiting penalty are manually designed course-experiment parameters. Under these settings, the solver converges and the waiting penalty makes the strategy depend on the channel state. The observed result, including $p_1^*>p_0^*$ in the penalty group, should be interpreted cautiously: it motivates further analysis but does not establish lower congestion, lower delay, or broad IoT applicability. Future work should add measured channel models, heterogeneous nodes, multi-channel access, and performance metrics such as throughput and collision rate.
+
+\begin{thebibliography}{99}
+\bibitem{abramson1970aloha}
+N. Abramson, ``The ALOHA system,'' in \textit{Proc. November 17-19, 1970, Fall Joint Computer Conference}, 1970, p. 281, doi: 10.1145/1478462.1478502.
+
+\bibitem{roberts1975aloha}
+L. G. Roberts, ``ALOHA packet system with and without slots and capture,'' \textit{ACM SIGCOMM Computer Communication Review}, vol. 5, no. 2, pp. 28--42, 1975, doi: 10.1145/1024916.1024920.
+
+\bibitem{li2021noma_mec_mfg}
+L. Li, Q. Cheng, X. Tang, T. Bai, W. Chen, Z. Ding, and Z. Han, ``Resource allocation for NOMA-MEC systems in ultra-dense networks: A learning aided mean-field game approach,'' \textit{IEEE Transactions on Wireless Communications}, vol. 20, no. 3, pp. 1487--1500, 2021, doi: 10.1109/TWC.2020.3033843.
+
+\bibitem{liang2018cooperative}
+W. Liang, L. Li, J. Shi, F. Fang, and Z. Ding, ``Cooperative game aided spectrum sharing in underlay cognitive radio networks employing NOMA schemes,'' in \textit{Proc. 2018 IEEE Globecom Workshops (GC Wkshps)}, 2018, pp. 1--6, doi: 10.1109/GLOCOMW.2018.8644478.
+
+\bibitem{yang2018dynamic}
+P. Yang, L. Li, J. Yin, H. Zhang, W. Liang, W. Chen, and Z. Han, ``Dynamic spectrum access in cognitive radio networks using deep reinforcement learning and evolutionary game,'' in \textit{Proc. 2018 IEEE/CIC International Conference on Communications in China (ICCC)}, 2018, pp. 405--409, doi: 10.1109/ICCChina.2018.8641242.
+
+\bibitem{sutton2018reinforcement}
+R. S. Sutton and A. G. Barto, \textit{Reinforcement Learning: An Introduction}, 2nd ed. Cambridge, MA, USA: MIT Press, 2018.
+
+\bibitem{nash1950equilibrium}
+J. F. Nash, ``Equilibrium points in n-person games,'' \textit{Proceedings of the National Academy of Sciences}, vol. 36, no. 1, pp. 48--49, 1950, doi: 10.1073/pnas.36.1.48.
+
+\bibitem{bellman1957dynamic}
+R. Bellman, \textit{Dynamic Programming}. Princeton, NJ, USA: Princeton University Press, 1957.
+\end{thebibliography}
+
+\end{document}
